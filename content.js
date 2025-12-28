@@ -7,15 +7,16 @@
   // ============================================
   // STATE
   // ============================================
-  let isAltPressed = false;
-  let selectionBeforeAlt = ''; // Track what was selected BEFORE Alt was pressed
+  let isHighlightMode = false;
   let notes = {};
   let allTags = [];
   let currentPopover = null;
   let currentTooltip = null;
   let currentSidebar = null;
+  let currentIndicator = null;
   let pageUrl = normalizeUrl(window.location.href);
   let pageTitle = document.title || pageUrl;
+  let tempHighlight = null;
 
   // ============================================
   // UTILITY FUNCTIONS
@@ -62,6 +63,58 @@
       hash = tagName.charCodeAt(i) + ((hash << 5) - hash);
     }
     return colors[Math.abs(hash) % colors.length];
+  }
+
+  // ============================================
+  // MODE INDICATOR
+  // ============================================
+  function createIndicator() {
+    if (currentIndicator) return;
+    
+    const indicator = document.createElement('div');
+    indicator.className = 'tnh-mode-indicator';
+    indicator.innerHTML = `
+      <span class="tnh-mode-icon">✏️</span>
+      <span class="tnh-mode-text">Highlight Mode</span>
+    `;
+    document.body.appendChild(indicator);
+    currentIndicator = indicator;
+    
+    requestAnimationFrame(() => indicator.classList.add('visible'));
+  }
+
+  function removeIndicator() {
+    if (currentIndicator) {
+      currentIndicator.classList.remove('visible');
+      setTimeout(() => {
+        currentIndicator?.remove();
+        currentIndicator = null;
+      }, 200);
+    }
+  }
+
+  function toggleHighlightMode() {
+    isHighlightMode = !isHighlightMode;
+
+    // Clear selection and popover when toggling
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    removePopover();
+    removeTooltip();
+    
+    if (isHighlightMode) {
+      createIndicator();
+      // Show red underline on existing highlights
+      document.querySelectorAll('.tnh-highlight').forEach(el => {
+        el.classList.add('tnh-alt-active');
+      });
+    } else {
+      removeIndicator();
+      // Remove red underline
+      document.querySelectorAll('.tnh-highlight').forEach(el => {
+        el.classList.remove('tnh-alt-active');
+      });
+    }
   }
 
   // ============================================
@@ -244,6 +297,22 @@
   function createPopover(x, y, selectedText, existingNote = null) {
     removePopover();
     removeTooltip();
+
+    // Create temporary highlight for new notes
+    if (!existingNote) {
+      const selection = window.getSelection();
+      if (selection.rangeCount > 0) {
+        const range = selection.getRangeAt(0);
+        try {
+          const tempSpan = document.createElement('span');
+          tempSpan.className = 'tnh-temp-highlight';
+          range.surroundContents(tempSpan);
+          tempHighlight = tempSpan;
+        } catch (e) {
+          // Cross-node selection, ignore
+        }
+      }
+    }
     
     const popover = document.createElement('div');
     popover.className = 'tnh-popover';
@@ -439,8 +508,6 @@
       removePopover();
       return;
     }
-
-    const selection = window.getSelection();
     
     if (existingNote) {
       const highlight = document.querySelector(`[data-note-id="${existingNote.id}"]`);
@@ -456,63 +523,98 @@
       existingNote.tags = tags;
       existingNote.updatedAt = Date.now();
       await saveNote(existingNote);
-    } else {
-      let range = null;
+      removePopover();
+      return;
+    }
+    
+    // NEW NOTE
+    const noteData = {
+      id: generateId(),
+      text: selectedText,
+      content: content,
+      tags: tags,
+      contextBefore: '',
+      contextAfter: '',
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    };
+    
+    // If we have tempHighlight, convert it to real highlight
+    if (tempHighlight && tempHighlight.parentNode) {
+      // Get context before converting
+      const parent = tempHighlight.parentNode;
+      const siblings = Array.from(parent.childNodes);
+      const tempIndex = siblings.indexOf(tempHighlight);
+      
       let textBefore = '';
       let textAfter = '';
       
-      if (selection.rangeCount > 0 && selection.toString().trim()) {
-        range = selection.getRangeAt(0);
-        textBefore = range.startContainer.textContent?.substring(
-          Math.max(0, range.startOffset - 50), range.startOffset
-        ) || '';
-        textAfter = range.endContainer.textContent?.substring(
-          range.endOffset, range.endOffset + 50
-        ) || '';
-      } else {
-        range = findTextInPage(selectedText);
-        if (range) {
-          textBefore = range.startContainer.textContent?.substring(
-            Math.max(0, range.startOffset - 50), range.startOffset
-          ) || '';
-          textAfter = range.endContainer.textContent?.substring(
-            range.endOffset, range.endOffset + 50
-          ) || '';
-        }
+      // Get text before
+      for (let i = tempIndex - 1; i >= 0; i--) {
+        const node = siblings[i];
+        const text = node.textContent || '';
+        textBefore = text + textBefore;
+        if (textBefore.length >= 50) break;
       }
-
-      if (range) {
-        const noteData = {
-          id: generateId(),
-          text: selectedText,
-          content: content,
-          tags: tags,
-          contextBefore: textBefore,
-          contextAfter: textAfter,
-          createdAt: Date.now(),
-          updatedAt: Date.now()
-        };
-
-        highlightRange(range, noteData);
-        await saveNote(noteData);
-        
-        selection.removeAllRanges();
-      } else {
-        const noteData = {
-          id: generateId(),
-          text: selectedText,
-          content: content,
-          tags: tags,
-          contextBefore: '',
-          contextAfter: '',
-          createdAt: Date.now(),
-          updatedAt: Date.now()
-        };
-        await saveNote(noteData);
-        setTimeout(() => restoreHighlights(), 100);
+      textBefore = textBefore.slice(-50);
+      
+      // Get text after
+      for (let i = tempIndex + 1; i < siblings.length; i++) {
+        const node = siblings[i];
+        const text = node.textContent || '';
+        textAfter = textAfter + text;
+        if (textAfter.length >= 50) break;
       }
+      textAfter = textAfter.slice(0, 50);
+      
+      noteData.contextBefore = textBefore;
+      noteData.contextAfter = textAfter;
+      
+      // Convert temp to real highlight
+      tempHighlight.className = 'tnh-highlight';
+      if (isHighlightMode) {
+        tempHighlight.classList.add('tnh-alt-active');
+      }
+      tempHighlight.dataset.noteId = noteData.id;
+      tempHighlight.dataset.noteContent = content;
+      tempHighlight.dataset.noteTags = JSON.stringify(tags);
+      if (tags.length > 0) {
+        tempHighlight.dataset.tagColor = getTagColor(tags[0]);
+      }
+      
+      // Clear reference so removePopover won't delete it
+      tempHighlight = null;
+      
+      await saveNote(noteData);
+      
+      // Just remove popover, don't touch the highlight
+      if (currentPopover) {
+        currentPopover.remove();
+        currentPopover = null;
+      }
+      return;
     }
-
+    
+    // Fallback: no tempHighlight, try to find and highlight text
+    const range = findTextInPage(selectedText);
+    if (range) {
+      noteData.contextBefore = range.startContainer.textContent?.substring(
+        Math.max(0, range.startOffset - 50), range.startOffset
+      ) || '';
+      noteData.contextAfter = range.endContainer.textContent?.substring(
+        range.endOffset, range.endOffset + 50
+      ) || '';
+      
+      const highlight = highlightRange(range, noteData);
+      if (isHighlightMode && highlight) {
+        highlight.classList.add('tnh-alt-active');
+      }
+      await saveNote(noteData);
+    } else {
+      // Last resort: save without visible highlight
+      await saveNote(noteData);
+    }
+    
     removePopover();
   }
 
@@ -533,6 +635,14 @@
     if (currentPopover) {
       currentPopover.remove();
       currentPopover = null;
+    }
+
+    // Remove temporary highlight
+    if (tempHighlight) {
+      const text = tempHighlight.textContent;
+      const textNode = document.createTextNode(text);
+      tempHighlight.parentNode?.replaceChild(textNode, tempHighlight);
+      tempHighlight = null;
     }
   }
 
@@ -886,90 +996,51 @@
   }
 
   // ============================================
-  // EVENT HANDLERS - NEW LOGIC
+  // EVENT HANDLERS
   // ============================================
-  
-  // Track Alt/Option key state
+
+  // Toggle highlight mode with Alt/Option key
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Alt' && !isAltPressed) {
-      isAltPressed = true;
-      
-      // Store current selection BEFORE Alt was pressed
-      selectionBeforeAlt = window.getSelection().toString().trim();
-      
-      // Show red underline on existing highlights
-      document.querySelectorAll('.tnh-highlight').forEach(el => {
-        el.classList.add('tnh-alt-active');
-      });
+    if (e.key === 'Alt') {
+      e.preventDefault();
+      toggleHighlightMode();
     }
   });
 
-  document.addEventListener('keyup', (e) => {
-    if (e.key === 'Alt' && isAltPressed) {
-      isAltPressed = false;
-      
-      // Remove red underline
-      document.querySelectorAll('.tnh-highlight').forEach(el => {
-        el.classList.remove('tnh-alt-active');
-      });
-      removeTooltip();
-      
-      // Check if we should show popover
-      const currentSelection = window.getSelection();
-      const currentText = currentSelection.toString().trim();
-      
-      // Only show popover if:
-      // 1. There is a current selection
-      // 2. The selection is DIFFERENT from what was selected before Alt was pressed
-      //    (meaning user selected text WHILE holding Alt)
-      // 3. No popover is currently open
-      if (currentText && currentText !== selectionBeforeAlt && !currentPopover) {
-        const range = currentSelection.getRangeAt(0);
-        const rect = range.getBoundingClientRect();
-        createPopover(rect.left, rect.bottom, currentText);
-      }
-      
-      // Reset
-      selectionBeforeAlt = '';
-    }
-  });
-
-  // Also trigger popover on mouseup while Alt is held (user finished selecting)
+  // Select text to create note (when highlight mode is ON)
   document.addEventListener('mouseup', (e) => {
-    if (isAltPressed && !currentPopover) {
-      const currentSelection = window.getSelection();
-      const currentText = currentSelection.toString().trim();
+    if (!isHighlightMode || currentPopover) return;
+    
+    // Ignore clicks on highlights (handled separately)
+    if (e.target.closest('.tnh-highlight')) return;
+    
+    const selection = window.getSelection();
+    const selectedText = selection.toString().trim();
+    
+    if (selectedText && selection.rangeCount > 0) {
+      const range = selection.getRangeAt(0);
+      const rect = range.getBoundingClientRect();
       
-      // Only if text is different from before Alt was pressed
-      if (currentText && currentText !== selectionBeforeAlt) {
-        const range = currentSelection.getRangeAt(0);
-        const rect = range.getBoundingClientRect();
-        
-        // Small delay to ensure selection is complete
-        setTimeout(() => {
-          if (isAltPressed && !currentPopover) {
-            createPopover(rect.left, rect.bottom, currentText);
-          }
-        }, 0);
-      }
+      setTimeout(() => {
+        if (!currentPopover) {
+          createPopover(rect.left, rect.bottom, selectedText);
+        }
+      }, 10);
     }
   });
 
-  // Handle blur
+  // Handle blur - turn off highlight mode when window loses focus
   window.addEventListener('blur', () => {
-    isAltPressed = false;
-    selectionBeforeAlt = '';
-    document.querySelectorAll('.tnh-highlight').forEach(el => {
-      el.classList.remove('tnh-alt-active');
-    });
-    removeTooltip();
+    if (isHighlightMode) {
+      toggleHighlightMode();
+    }
   });
 
-  // Click events - Alt + Click to edit existing highlight
+  // Click events - Click to edit existing highlight (when mode is ON)
   document.addEventListener('click', (e) => {
     const highlight = e.target.closest('.tnh-highlight');
     
-    if (highlight && isAltPressed) {
+    if (highlight && isHighlightMode) {
       e.preventDefault();
       e.stopPropagation();
       
@@ -986,11 +1057,11 @@
     }
   });
 
-  // Hover events - Alt + Hover to show tooltip
+  // Hover events - Hover to show tooltip (when mode is ON)
   document.addEventListener('mouseover', (e) => {
     const highlight = e.target.closest('.tnh-highlight');
     
-    if (highlight && isAltPressed && !currentPopover) {
+    if (highlight && isHighlightMode && !currentPopover) {
       createTooltip(highlight);
     }
   });

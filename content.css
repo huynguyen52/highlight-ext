@@ -21,7 +21,7 @@
 /* ============================================
    HIGHLIGHTED TEXT
    ============================================ */
-.tnh-highlight {
+/* .tnh-highlight {
   background-color: rgba(255, 193, 7, 0.35);
   border-radius: 2px;
   cursor: default;
@@ -31,6 +31,10 @@
 
 .tnh-highlight:hover {
   background-color: rgba(255, 193, 7, 0.5);
+} */
+
+.tnh-temp-highlight {
+  background-color: rgba(0, 123, 255, 0.3);
 }
 
 /* Underline when Alt is held */
@@ -823,4 +827,42 @@
 .tnh-sidebar-content::-webkit-scrollbar-thumb:hover,
 .tnh-tag-suggestions::-webkit-scrollbar-thumb:hover {
   background: #ccc;
+}
+
+/* ============================================
+   MODE INDICATOR
+   ============================================ */
+.tnh-mode-indicator {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  background: linear-gradient(135deg, #ffc107 0%, #ff9800 100%);
+  color: #1a1a2e;
+  padding: 10px 16px;
+  border-radius: 25px;
+  font-family: var(--tnh-font);
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 2147483645;
+  box-shadow: 0 4px 15px rgba(255, 193, 7, 0.4);
+  opacity: 0;
+  transform: translateY(-10px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  pointer-events: none;
+}
+
+.tnh-mode-indicator.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.tnh-mode-icon {
+  font-size: 16px;
+}
+
+.tnh-mode-text {
+  letter-spacing: 0.3px;
 }
