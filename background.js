@@ -38,7 +38,12 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  if (info.menuItemId === 'add-note') {
-    chrome.tabs.sendMessage(tab.id, { action: 'addNote' }).catch(() => {});
+  if (info.menuItemId === 'add-note' && info.selectionText) {
+    chrome.tabs.sendMessage(tab.id, { 
+      action: 'addNoteFromContextMenu',
+      selectedText: info.selectionText 
+    }).catch((err) => {
+      console.log('Error sending message:', err);
+    });
   }
 });

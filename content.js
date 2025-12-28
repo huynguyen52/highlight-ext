@@ -8,6 +8,7 @@
   // STATE
   // ============================================
   let isAltPressed = false;
+  let selectionBeforeAlt = ''; // Track what was selected BEFORE Alt was pressed
   let notes = {};
   let allTags = [];
   let currentPopover = null;
@@ -96,7 +97,6 @@
       };
     }
     
-    // Update title if changed
     notes[pageUrl].title = document.title || pageTitle;
     
     const existingIndex = notes[pageUrl].notes.findIndex(n => n.id === noteData.id);
@@ -106,7 +106,6 @@
       notes[pageUrl].notes.push(noteData);
     }
     
-    // Update allTags
     noteData.tags.forEach(tag => {
       if (!allTags.includes(tag)) {
         allTags.push(tag);
@@ -156,7 +155,6 @@
       textContent += node.textContent;
     }
 
-    // Try with context first
     if (contextBefore || contextAfter) {
       const fullContext = contextBefore + searchText + contextAfter;
       const index = textContent.indexOf(fullContext);
@@ -167,7 +165,6 @@
       }
     }
 
-    // Fallback
     const index = textContent.indexOf(searchText);
     if (index !== -1) {
       return findNodesForRange(textNodes, index, index + searchText.length);
@@ -225,7 +222,6 @@
   }
 
   async function restoreHighlights() {
-    // Remove existing highlights first
     document.querySelectorAll('.tnh-highlight').forEach(el => {
       const textNode = document.createTextNode(el.textContent);
       el.parentNode?.replaceChild(textNode, el);
@@ -292,7 +288,6 @@
       <div class="tnh-hint">Press Enter to save • Escape to cancel</div>
     `;
 
-    // Position
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
     let left = x;
@@ -309,16 +304,13 @@
     document.body.appendChild(popover);
     currentPopover = popover;
 
-    // Check if popover goes below viewport
     const popoverRect = popover.getBoundingClientRect();
     if (popoverRect.bottom > viewportHeight - 10) {
       popover.style.top = `${y - popoverRect.height - 10}px`;
     }
 
-    // Setup event handlers
     setupPopoverEvents(popover, selectedText, existingNote);
 
-    // Focus input
     const noteInput = popover.querySelector('.tnh-note-input');
     noteInput.focus();
 
@@ -335,22 +327,18 @@
     const tagsContainer = popover.querySelector('.tnh-tags-container');
     const suggestions = popover.querySelector('.tnh-tag-suggestions');
 
-    // Close handlers
     closeBtn.addEventListener('click', removePopover);
     cancelBtn.addEventListener('click', removePopover);
 
-    // Save handler
     saveBtn.addEventListener('click', () => {
       const tags = Array.from(tagsContainer.querySelectorAll('.tnh-tag')).map(el => el.dataset.tag);
       handleSave(noteInput.value, selectedText, tags, existingNote);
     });
 
-    // Delete handler
     if (deleteBtn) {
       deleteBtn.addEventListener('click', () => handleDelete(existingNote));
     }
 
-    // Note input keydown
     noteInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
@@ -361,7 +349,6 @@
       }
     });
 
-    // Tag input handlers
     tagInput.addEventListener('input', () => {
       const value = tagInput.value.trim();
       if (value) {
@@ -386,7 +373,6 @@
       }
     });
 
-    // Tag remove handlers
     tagsContainer.addEventListener('click', (e) => {
       if (e.target.classList.contains('tnh-tag-remove')) {
         e.target.parentElement.remove();
@@ -395,7 +381,6 @@
       }
     });
 
-    // Prevent popover close on click inside
     popover.addEventListener('click', (e) => e.stopPropagation());
   }
 
@@ -416,7 +401,6 @@
       `).join('');
     }
 
-    // Add "create new" option if query doesn't exist
     if (query && !allTags.includes(query) && !existingTags.includes(query)) {
       html += `
         <div class="tnh-tag-suggestion tnh-tag-suggestion-new" data-tag="${escapeHtml(query)}">
@@ -428,7 +412,6 @@
     container.innerHTML = html;
     container.classList.toggle('visible', html !== '');
 
-    // Click handlers
     container.querySelectorAll('.tnh-tag-suggestion').forEach(el => {
       el.addEventListener('click', () => {
         addTag(el.dataset.tag, tagsContainer, input);
@@ -460,7 +443,6 @@
     const selection = window.getSelection();
     
     if (existingNote) {
-      // Update existing
       const highlight = document.querySelector(`[data-note-id="${existingNote.id}"]`);
       if (highlight) {
         highlight.dataset.noteContent = content;
@@ -475,17 +457,31 @@
       existingNote.updatedAt = Date.now();
       await saveNote(existingNote);
     } else {
-      // New note
-      if (selection.rangeCount > 0) {
-        const range = selection.getRangeAt(0);
-        
-        const textBefore = range.startContainer.textContent?.substring(
+      let range = null;
+      let textBefore = '';
+      let textAfter = '';
+      
+      if (selection.rangeCount > 0 && selection.toString().trim()) {
+        range = selection.getRangeAt(0);
+        textBefore = range.startContainer.textContent?.substring(
           Math.max(0, range.startOffset - 50), range.startOffset
         ) || '';
-        const textAfter = range.endContainer.textContent?.substring(
+        textAfter = range.endContainer.textContent?.substring(
           range.endOffset, range.endOffset + 50
         ) || '';
+      } else {
+        range = findTextInPage(selectedText);
+        if (range) {
+          textBefore = range.startContainer.textContent?.substring(
+            Math.max(0, range.startOffset - 50), range.startOffset
+          ) || '';
+          textAfter = range.endContainer.textContent?.substring(
+            range.endOffset, range.endOffset + 50
+          ) || '';
+        }
+      }
 
+      if (range) {
         const noteData = {
           id: generateId(),
           text: selectedText,
@@ -501,6 +497,19 @@
         await saveNote(noteData);
         
         selection.removeAllRanges();
+      } else {
+        const noteData = {
+          id: generateId(),
+          text: selectedText,
+          content: content,
+          tags: tags,
+          contextBefore: '',
+          contextAfter: '',
+          createdAt: Date.now(),
+          updatedAt: Date.now()
+        };
+        await saveNote(noteData);
+        setTimeout(() => restoreHighlights(), 100);
       }
     }
 
@@ -555,7 +564,6 @@
     document.body.appendChild(tooltip);
     currentTooltip = tooltip;
     
-    // Adjust if off screen
     const tooltipRect = tooltip.getBoundingClientRect();
     if (tooltipRect.right > window.innerWidth - 10) {
       tooltip.style.left = `${window.innerWidth - tooltipRect.width - 10}px`;
@@ -585,11 +593,9 @@
       return;
     }
 
-    // Overlay
     const overlay = document.createElement('div');
     overlay.className = 'tnh-sidebar-overlay';
     
-    // Sidebar
     const sidebar = document.createElement('div');
     sidebar.className = 'tnh-sidebar';
     sidebar.innerHTML = `
@@ -618,13 +624,11 @@
     document.body.appendChild(sidebar);
     currentSidebar = { sidebar, overlay };
 
-    // Open animation
     requestAnimationFrame(() => {
       overlay.classList.add('visible');
       sidebar.classList.add('visible');
     });
 
-    // Setup events
     setupSidebarEvents();
     renderSidebarContent();
   }
@@ -634,16 +638,13 @@
     const closeBtn = sidebar.querySelector('.tnh-sidebar-close');
     const searchInput = sidebar.querySelector('.tnh-search-input');
 
-    // Close handlers
     closeBtn.addEventListener('click', closeSidebar);
     overlay.addEventListener('click', closeSidebar);
 
-    // Search
     searchInput.addEventListener('input', () => {
       renderSidebarContent(searchInput.value);
     });
 
-    // Action buttons
     sidebar.querySelectorAll('[data-action]').forEach(btn => {
       btn.addEventListener('click', () => {
         const action = btn.dataset.action;
@@ -658,7 +659,6 @@
     const filterTagsContainer = currentSidebar.sidebar.querySelector('.tnh-filter-tags');
     const statsContainer = currentSidebar.sidebar.querySelector('.tnh-sidebar-stats');
 
-    // Render filter tags
     filterTagsContainer.innerHTML = `
       <span class="tnh-filter-tag ${!filterTag ? 'active' : ''}" data-tag="">All</span>
       ${allTags.map(tag => `
@@ -673,7 +673,6 @@
       });
     });
 
-    // Filter and render notes
     const pages = Object.entries(notes);
     let totalNotes = 0;
     let html = '';
@@ -681,7 +680,6 @@
     for (const [url, pageData] of pages) {
       let pageNotes = pageData.notes || [];
       
-      // Filter by search
       if (searchQuery) {
         pageNotes = pageNotes.filter(n => 
           n.text.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -689,7 +687,6 @@
         );
       }
       
-      // Filter by tag
       if (filterTag) {
         pageNotes = pageNotes.filter(n => n.tags && n.tags.includes(filterTag));
       }
@@ -731,7 +728,7 @@
         <div class="tnh-empty-state">
           <div class="tnh-empty-icon">📝</div>
           <div class="tnh-empty-text">
-            ${searchQuery || filterTag ? 'No notes match your filter.' : 'No notes yet.<br>Select text and press Alt+N to add a note.'}
+            ${searchQuery || filterTag ? 'No notes match your filter.' : 'No notes yet.<br>Hold Option + select text to add a note.'}
           </div>
         </div>
       `;
@@ -740,7 +737,6 @@
     content.innerHTML = html;
     statsContainer.textContent = `${totalNotes} notes across ${pages.length} pages`;
 
-    // Setup page group toggle
     content.querySelectorAll('.tnh-page-header').forEach(header => {
       header.addEventListener('click', () => {
         header.classList.toggle('expanded');
@@ -748,14 +744,12 @@
       });
     });
 
-    // Setup note click to navigate
     content.querySelectorAll('.tnh-note-item').forEach(item => {
       item.addEventListener('click', () => {
         const url = item.dataset.url;
         const noteId = item.dataset.noteId;
         
         if (url === pageUrl) {
-          // Same page - scroll to highlight
           const highlight = document.querySelector(`[data-note-id="${noteId}"]`);
           if (highlight) {
             closeSidebar();
@@ -764,13 +758,11 @@
             setTimeout(() => highlight.style.animation = '', 1000);
           }
         } else {
-          // Different page - open in new tab
           window.open(url, '_blank');
         }
       });
     });
 
-    // Expand current page by default
     const currentPageHeader = content.querySelector(`[data-url="${pageUrl}"]`);
     if (currentPageHeader) {
       currentPageHeader.classList.add('expanded');
@@ -835,7 +827,6 @@
       try {
         const imported = JSON.parse(textarea.value);
         
-        // Merge notes
         for (const [url, pageData] of Object.entries(imported)) {
           if (!notes[url]) {
             notes[url] = pageData;
@@ -847,7 +838,6 @@
             }
           }
           
-          // Merge tags
           for (const note of pageData.notes || []) {
             (note.tags || []).forEach(tag => {
               if (!allTags.includes(tag)) allTags.push(tag);
@@ -896,62 +886,90 @@
   }
 
   // ============================================
-  // EVENT HANDLERS
+  // EVENT HANDLERS - NEW LOGIC
   // ============================================
   
-  // Keyboard events
+  // Track Alt/Option key state
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Alt') {
+    if (e.key === 'Alt' && !isAltPressed) {
       isAltPressed = true;
+      
+      // Store current selection BEFORE Alt was pressed
+      selectionBeforeAlt = window.getSelection().toString().trim();
+      
+      // Show red underline on existing highlights
       document.querySelectorAll('.tnh-highlight').forEach(el => {
         el.classList.add('tnh-alt-active');
       });
     }
-    
-    // Alt + N for new note
-    if (e.altKey && e.key.toLowerCase() === 'n' && !e.shiftKey) {
-      e.preventDefault();
-      handleAddNote();
-    }
   });
 
   document.addEventListener('keyup', (e) => {
-    if (e.key === 'Alt') {
+    if (e.key === 'Alt' && isAltPressed) {
       isAltPressed = false;
+      
+      // Remove red underline
       document.querySelectorAll('.tnh-highlight').forEach(el => {
         el.classList.remove('tnh-alt-active');
       });
       removeTooltip();
+      
+      // Check if we should show popover
+      const currentSelection = window.getSelection();
+      const currentText = currentSelection.toString().trim();
+      
+      // Only show popover if:
+      // 1. There is a current selection
+      // 2. The selection is DIFFERENT from what was selected before Alt was pressed
+      //    (meaning user selected text WHILE holding Alt)
+      // 3. No popover is currently open
+      if (currentText && currentText !== selectionBeforeAlt && !currentPopover) {
+        const range = currentSelection.getRangeAt(0);
+        const rect = range.getBoundingClientRect();
+        createPopover(rect.left, rect.bottom, currentText);
+      }
+      
+      // Reset
+      selectionBeforeAlt = '';
     }
   });
 
-  // Handle blur (Alt might be released while window not focused)
+  // Also trigger popover on mouseup while Alt is held (user finished selecting)
+  document.addEventListener('mouseup', (e) => {
+    if (isAltPressed && !currentPopover) {
+      const currentSelection = window.getSelection();
+      const currentText = currentSelection.toString().trim();
+      
+      // Only if text is different from before Alt was pressed
+      if (currentText && currentText !== selectionBeforeAlt) {
+        const range = currentSelection.getRangeAt(0);
+        const rect = range.getBoundingClientRect();
+        
+        // Small delay to ensure selection is complete
+        setTimeout(() => {
+          if (isAltPressed && !currentPopover) {
+            createPopover(rect.left, rect.bottom, currentText);
+          }
+        }, 50);
+      }
+    }
+  });
+
+  // Handle blur
   window.addEventListener('blur', () => {
     isAltPressed = false;
+    selectionBeforeAlt = '';
     document.querySelectorAll('.tnh-highlight').forEach(el => {
       el.classList.remove('tnh-alt-active');
     });
     removeTooltip();
   });
 
-  function handleAddNote() {
-    const selection = window.getSelection();
-    const selectedText = selection.toString().trim();
-    
-    if (selectedText) {
-      const range = selection.getRangeAt(0);
-      const rect = range.getBoundingClientRect();
-      
-      createPopover(rect.left, rect.bottom, selectedText);
-    }
-  }
-
-  // Click events
+  // Click events - Alt + Click to edit existing highlight
   document.addEventListener('click', (e) => {
     const highlight = e.target.closest('.tnh-highlight');
     
     if (highlight && isAltPressed) {
-      // Alt + Click to edit
       e.preventDefault();
       e.stopPropagation();
       
@@ -968,7 +986,7 @@
     }
   });
 
-  // Hover events
+  // Hover events - Alt + Hover to show tooltip
   document.addEventListener('mouseover', (e) => {
     const highlight = e.target.closest('.tnh-highlight');
     
@@ -988,8 +1006,33 @@
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.action === 'toggleSidebar') {
       createSidebar();
-    } else if (message.action === 'addNote') {
-      handleAddNote();
+    } else if (message.action === 'addNoteFromContextMenu') {
+      // Handle context menu - find text and show popover
+      const selectedText = message.selectedText;
+      if (selectedText) {
+        const selection = window.getSelection();
+        const currentText = selection.toString().trim();
+        
+        if (currentText === selectedText && selection.rangeCount > 0) {
+          const range = selection.getRangeAt(0);
+          const rect = range.getBoundingClientRect();
+          createPopover(rect.left, rect.bottom, selectedText);
+        } else {
+          // Try to find and select the text
+          const range = findTextInPage(selectedText);
+          if (range) {
+            selection.removeAllRanges();
+            selection.addRange(range);
+            const rect = range.getBoundingClientRect();
+            createPopover(rect.left, rect.bottom, selectedText);
+          } else {
+            // Fallback
+            const x = window.innerWidth / 2 - 160;
+            const y = window.innerHeight / 3;
+            createPopover(x, y, selectedText);
+          }
+        }
+      }
     } else if (message.action === 'getNotes') {
       loadNotes().then(() => sendResponse({ notes, allTags }));
       return true;
@@ -1012,7 +1055,6 @@
   // INITIALIZATION
   // ============================================
   
-  // Add flash animation
   const style = document.createElement('style');
   style.textContent = `
     @keyframes tnh-flash {
@@ -1022,24 +1064,25 @@
   `;
   document.head.appendChild(style);
 
-  // Initialize
   restoreHighlights();
 
-  // Re-restore on page visibility change
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       restoreHighlights();
     }
   });
 
-  // Update page title if it changes
   const titleObserver = new MutationObserver(() => {
     pageTitle = document.title || pageUrl;
   });
-  titleObserver.observe(document.querySelector('title') || document.head, { 
-    subtree: true, 
-    characterData: true, 
-    childList: true 
-  });
+  
+  const titleElement = document.querySelector('title');
+  if (titleElement) {
+    titleObserver.observe(titleElement, { 
+      subtree: true, 
+      characterData: true, 
+      childList: true 
+    });
+  }
 
 })();
