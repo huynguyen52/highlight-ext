@@ -320,41 +320,24 @@
     const currentTags = existingNote?.tags || [];
     
     popover.innerHTML = `
-      <div class="tnh-popover-header">
-        <span class="tnh-popover-title">${existingNote ? '✏️ Edit Note' : '📝 Add Note'}</span>
-        <button class="tnh-popover-close">&times;</button>
+      <div class="tnh-popover-body">
+        <textarea class="tnh-note-input" placeholder="Add a note..." rows="3">${existingNote ? escapeHtml(existingNote.content) : ''}</textarea>
       </div>
-      <div class="tnh-selected-text">"${escapeHtml(selectedText.substring(0, 150))}${selectedText.length > 150 ? '...' : ''}"</div>
-      
-      <div class="tnh-input-group">
-        <label class="tnh-input-label">Note</label>
-        <textarea class="tnh-input tnh-note-input" placeholder="Enter your note..." rows="3">${existingNote ? escapeHtml(existingNote.content) : ''}</textarea>
-      </div>
-      
-      <div class="tnh-input-group">
-        <label class="tnh-input-label">Tags</label>
-        <div class="tnh-tags-container">
+      <div class="tnh-popover-footer">
+        <div class="tnh-tags-row">
           ${currentTags.map(tag => `
             <span class="tnh-tag" data-tag="${escapeHtml(tag)}">
               ${escapeHtml(tag)}
               <span class="tnh-tag-remove">&times;</span>
             </span>
           `).join('')}
-          <input type="text" class="tnh-tag-input" placeholder="Add tags...">
+          <div class="tnh-tag-input-wrapper">
+            <span class="tnh-tag-icon">🏷️</span>
+            <input type="text" class="tnh-tag-input" placeholder="Tags">
+          </div>
         </div>
         <div class="tnh-tag-suggestions"></div>
       </div>
-      
-      <div class="tnh-popover-footer">
-        <div>
-          ${existingNote ? '<button class="tnh-btn tnh-btn-delete">🗑️ Delete</button>' : ''}
-        </div>
-        <div class="tnh-btn-group">
-          <button class="tnh-btn tnh-btn-cancel">Cancel</button>
-          <button class="tnh-btn tnh-btn-save">Save</button>
-        </div>
-      </div>
-      <div class="tnh-hint">Press Enter to save • Escape to cancel</div>
     `;
 
     const viewportWidth = window.innerWidth;
@@ -387,27 +370,12 @@
   }
 
   function setupPopoverEvents(popover, selectedText, existingNote) {
-    const closeBtn = popover.querySelector('.tnh-popover-close');
-    const cancelBtn = popover.querySelector('.tnh-btn-cancel');
-    const saveBtn = popover.querySelector('.tnh-btn-save');
-    const deleteBtn = popover.querySelector('.tnh-btn-delete');
     const noteInput = popover.querySelector('.tnh-note-input');
     const tagInput = popover.querySelector('.tnh-tag-input');
-    const tagsContainer = popover.querySelector('.tnh-tags-container');
+    const tagsContainer = popover.querySelector('.tnh-tags-row');
     const suggestions = popover.querySelector('.tnh-tag-suggestions');
 
-    closeBtn.addEventListener('click', removePopover);
-    cancelBtn.addEventListener('click', removePopover);
-
-    saveBtn.addEventListener('click', () => {
-      const tags = Array.from(tagsContainer.querySelectorAll('.tnh-tag')).map(el => el.dataset.tag);
-      handleSave(noteInput.value, selectedText, tags, existingNote);
-    });
-
-    if (deleteBtn) {
-      deleteBtn.addEventListener('click', () => handleDelete(existingNote));
-    }
-
+    // Save on Enter, Cancel on Escape
     noteInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
@@ -433,7 +401,11 @@
         addTag(tagInput.value.trim(), tagsContainer, tagInput);
         suggestions.classList.remove('visible');
       } else if (e.key === 'Escape') {
-        suggestions.classList.remove('visible');
+        if (suggestions.classList.contains('visible')) {
+          suggestions.classList.remove('visible');
+        } else {
+          removePopover();
+        }
       } else if (e.key === 'Backspace' && !tagInput.value) {
         const tags = tagsContainer.querySelectorAll('.tnh-tag');
         if (tags.length > 0) {
@@ -445,8 +417,6 @@
     tagsContainer.addEventListener('click', (e) => {
       if (e.target.classList.contains('tnh-tag-remove')) {
         e.target.parentElement.remove();
-      } else if (e.target === tagsContainer) {
-        tagInput.focus();
       }
     });
 
@@ -498,7 +468,9 @@
     tag.dataset.tag = tagName;
     tag.innerHTML = `${escapeHtml(tagName)}<span class="tnh-tag-remove">&times;</span>`;
     
-    container.insertBefore(tag, input);
+    // Insert before the input wrapper
+    const inputWrapper = container.querySelector('.tnh-tag-input-wrapper');
+    container.insertBefore(tag, inputWrapper);
     input.value = '';
     input.focus();
   }
