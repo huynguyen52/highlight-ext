@@ -950,7 +950,7 @@
           if (isAltPressed && !currentPopover) {
             createPopover(rect.left, rect.bottom, currentText);
           }
-        }, 50);
+        }, 0);
       }
     }
   });
