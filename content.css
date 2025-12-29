@@ -91,7 +91,7 @@
   position: fixed;
   background: var(--tnh-dark);
   color: #fff;
-  padding: 10px 14px;
+  padding: 2px 8px;
   border-radius: var(--tnh-radius);
   font-size: 13px;
   font-family: var(--tnh-font);
@@ -106,7 +106,7 @@
   line-height: 1.5;
 }
 
-.tnh-tooltip::before {
+/* .tnh-tooltip::before {
   content: '';
   position: absolute;
   top: -6px;
@@ -114,7 +114,7 @@
   border-width: 0 6px 6px 6px;
   border-style: solid;
   border-color: transparent transparent var(--tnh-dark) transparent;
-}
+} */
 
 .tnh-tooltip.visible {
   opacity: 1;
@@ -293,10 +293,10 @@
   gap: 6px;
   background: #3a4a5a;
   color: #fff;
-  padding: 6px 10px;
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 500;
+  padding: 0px 6px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 300;
 }
 
 .tnh-tag-remove {

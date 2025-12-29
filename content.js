@@ -633,9 +633,6 @@
     tooltip.className = 'tnh-tooltip';
     
     let html = content ? escapeHtml(content) : '';
-    if (tags.length > 0) {
-      html += `<div class="tnh-tooltip-tags">${tags.map(t => `<span class="tnh-tooltip-tag">${escapeHtml(t)}</span>`).join('')}</div>`;
-    }
     
     tooltip.innerHTML = html;
     
